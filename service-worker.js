@@ -1,6 +1,7 @@
-const CACHE_VERSION = 'pulso-v1';
+const CACHE_VERSION = 'pulso-v2';
 const APP_SHELL = [
-  './pulso-metronomo_5.html',
+  './',
+  './index.html',
   './manifest.json',
   './icon-192.png',
   './icon-512.png',
@@ -47,7 +48,7 @@ self.addEventListener('fetch', (event) => {
             caches.open(CACHE_VERSION).then((cache) => cache.put(request, copy));
             return response;
           })
-          .catch(() => caches.match('./pulso-metronomo_5.html'));
+          .catch(() => caches.match('./index.html'));
       })
     );
     return;

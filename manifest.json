@@ -2,7 +2,7 @@
   "name": "PULSO — Metrónomo Inteligente",
   "short_name": "Pulso",
   "description": "Metrónomo inteligente: detecta tempo y compás escuchando la música.",
-  "start_url": "./pulso-metronomo_5.html",
+  "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
   "orientation": "portrait",
