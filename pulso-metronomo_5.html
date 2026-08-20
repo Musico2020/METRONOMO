@@ -1,0 +1,768 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, user-scalable=no">
+<title>PULSO — Metrónomo inteligente</title>
+<meta name="theme-color" content="#14120f">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Pulso">
+<meta name="description" content="Metrónomo inteligente: detecta tempo y compás escuchando la música.">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" href="icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg: #14120f;
+    --bg-panel: #1d1a15;
+    --wood: #2a231b;
+    --wood-hover: #33291d;
+    --brass: #c9a15a;
+    --brass-bright: #e4c98a;
+    --brass-dim: #8a7043;
+    --pulse: #d2542a;
+    --ink: #ede6d8;
+    --ink-dim: #a89b83;
+    --ink-faint: #6f6553;
+    --line: #362f25;
+    --ok: #6fae6a;
+  }
+  *{ box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html,body{ margin:0; padding:0; overscroll-behavior:none; width:100%; overflow-x:hidden; }
+  body{
+    background:
+      radial-gradient(ellipse 600px 300px at 50% -8%, rgba(201,161,90,0.10), transparent 60%),
+      radial-gradient(ellipse at 50% -10%, #211c15 0%, var(--bg) 55%);
+    color: var(--ink);
+    font-family: 'Space Grotesk', sans-serif;
+    min-height: 100svh;
+    display:flex;
+    align-items:flex-start;
+    justify-content:center;
+    padding: calc(env(safe-area-inset-top,0px) + 22px) 12px calc(env(safe-area-inset-bottom,0px) + 22px);
+    -webkit-user-select:none; user-select:none;
+  }
+  .device{
+    width: 100%;
+    max-width: 420px;
+    background: linear-gradient(180deg, var(--bg-panel), #17140f);
+    border: 1px solid var(--line);
+    border-radius: 22px;
+    padding: clamp(16px,4vw,24px) clamp(14px,4vw,22px) 18px;
+    box-shadow: 0 36px 70px -24px rgba(0,0,0,0.75), inset 0 1px 0 rgba(255,255,255,0.04);
+    position: relative;
+    overflow: hidden;
+  }
+  .device::before{
+    content:''; position:absolute; top:0; left:0; right:0; height:2px;
+    background: linear-gradient(90deg, transparent, var(--brass-dim) 25%, var(--brass-bright) 50%, var(--brass-dim) 75%, transparent);
+    opacity:.55;
+  }
+
+  /* ---- Topbar / marca ---- */
+  .topbar{ display:flex; justify-content:space-between; align-items:center; gap:10px; }
+  .brand-group{ display:flex; align-items:center; gap:10px; min-width:0; }
+  .logo-mark{
+    width:32px; height:32px; border-radius:9px; flex-shrink:0;
+    background: linear-gradient(150deg, var(--brass-bright), var(--brass-dim));
+    display:flex; align-items:center; justify-content:center;
+    color:#17140f;
+    box-shadow: 0 3px 8px rgba(0,0,0,.4), inset 0 1px 0 rgba(255,255,255,.3);
+  }
+  .brand-text{ display:flex; flex-direction:column; gap:1px; min-width:0; }
+  .brand-text h1{ font-size:15px; letter-spacing:0.28em; font-weight:700; margin:0; color:var(--ink); line-height:1; }
+  .tagline{ font-family:'IBM Plex Mono',monospace; font-size:8.5px; letter-spacing:.14em; color:var(--ink-faint); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+
+  .status{
+    font-family:'IBM Plex Mono',monospace; font-size:9.5px; letter-spacing:.06em; color:var(--ink-dim);
+    display:flex; align-items:center; gap:6px; white-space:nowrap; flex-shrink:0;
+    background: rgba(0,0,0,.2); border:1px solid var(--line); border-radius:999px; padding:6px 11px;
+  }
+  .status .dot{ width:6px;height:6px;border-radius:50%; background:var(--ink-faint); transition: background .3s, box-shadow .3s; flex-shrink:0; }
+  .status.listening .dot{ background:var(--pulse); box-shadow:0 0 8px var(--pulse); animation:dotpulse 1s ease-in-out infinite; }
+  .status.locked .dot{ background:var(--ok); box-shadow:0 0 8px var(--ok); animation:none; }
+  @keyframes dotpulse{ 0%,100%{opacity:1} 50%{opacity:.35} }
+
+  .divider{ height:1px; background: linear-gradient(90deg, transparent, var(--line) 15%, var(--line) 85%, transparent); margin: 16px 0 2px; }
+
+  .notice{
+    display:none; font-family:'IBM Plex Mono',monospace; font-size:10.5px; line-height:1.6;
+    background: rgba(210,84,42,0.12); border:1px solid var(--pulse); color:#f0c3ae;
+    border-radius:10px; padding:10px 12px; margin: 12px 0 2px;
+  }
+  .notice.show{ display:block; }
+
+  .stage{ position:relative; height: clamp(120px,32vw,150px); margin: 14px 0 4px; display:flex; align-items:flex-end; justify-content:center; }
+  .pendulum-base{ position:relative; width:min(200px,50vw); height:22px; background:linear-gradient(180deg,var(--wood),#1c170f); border-radius:6px; border:1px solid var(--line); z-index:2; box-shadow: 0 4px 10px rgba(0,0,0,.3); }
+  .pivot{ position:absolute; bottom:20px; left:50%; transform:translateX(-50%); width:9px;height:9px;border-radius:50%; background:var(--brass); z-index:5; box-shadow:0 0 6px rgba(201,161,90,.6); }
+  .arm{ position:absolute; bottom:22px; left:50%; width:4px; height: clamp(88px,26vw,118px); background:linear-gradient(180deg,var(--brass-bright),var(--brass-dim)); transform-origin:bottom center; transform:translateX(-50%) rotate(0deg); border-radius:3px; z-index:3; animation-play-state: paused; }
+  .weight{ position:absolute; left:50%; transform:translateX(-50%); width:20px; height:13px; background:linear-gradient(180deg,var(--brass-bright),var(--brass-dim)); border-radius:3px; border:1px solid rgba(0,0,0,.3); box-shadow: 0 2px 4px rgba(0,0,0,.35); }
+  .flash{ position:absolute; top:0; left:0; right:0; bottom:0; background: radial-gradient(circle at 50% 70%, rgba(210,84,42,0.35), transparent 60%); opacity:0; pointer-events:none; border-radius:20px; transition: opacity .08s ease-out; }
+  .flash.on{ opacity:1; transition: opacity 0s; }
+
+  .readout{ text-align:center; margin: 4px 0 12px; }
+  .bpm-num{ font-size: clamp(46px,13vw,58px); font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }
+  .bpm-label{ font-family:'IBM Plex Mono',monospace; font-size:9.5px; letter-spacing:.2em; color:var(--ink-dim); margin-top:5px; }
+
+  .beats-wrap{ display:flex; justify-content:center; margin: 4px 0 20px; }
+  .beats{ display:flex; gap:10px; background: rgba(0,0,0,.2); border:1px solid var(--line); padding:9px 16px; border-radius:999px; }
+  .beat-dot{ width:10px; height:10px; border-radius:50%; background:var(--line); border:1px solid var(--brass-dim); transition: background .06s, transform .06s; }
+  .beat-dot.accent{ width:12px; height:12px; }
+  .beat-dot.active{ background:var(--pulse); border-color:var(--pulse); transform:scale(1.2); }
+  .beat-dot.accent.active{ background:var(--brass-bright); border-color:var(--brass-bright); }
+
+  /* ---- RUEDA DE TEMPO ---- */
+  .dial-wrap{ display:flex; flex-direction:column; align-items:center; gap:8px; margin: 4px 0 20px; }
+  .dial{ position:relative; width: clamp(150px,42vw,176px); height:clamp(150px,42vw,176px); touch-action:none; filter: drop-shadow(0 4px 10px rgba(0,0,0,.35)); }
+  .dial svg{ width:100%; height:100%; display:block; overflow:visible; }
+  .dial-track{ fill:none; stroke:var(--line); stroke-width:10; }
+  .dial-fill{ fill:none; stroke:var(--brass); stroke-width:10; stroke-linecap:round; transition: stroke .2s; }
+  .dial-fill.live{ stroke: var(--pulse); }
+  .dial-hit{ fill:transparent; }
+  .dial-handle{ fill:var(--brass-bright); stroke:#17140f; stroke-width:3; }
+  .dial-center{ position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; pointer-events:none; }
+  .dial-center .lbl{ font-family:'IBM Plex Mono',monospace; font-size:8.5px; letter-spacing:.2em; color:var(--ink-faint); }
+  .dial-hint{ font-family:'IBM Plex Mono',monospace; font-size:9.5px; letter-spacing:.04em; color:var(--ink-faint); text-align:center; padding:0 6px; }
+
+  .controls{ display:flex; flex-direction:column; gap:10px; }
+  .row{ display:flex; gap:8px; flex-wrap:wrap; }
+
+  button{
+    font-family:'Space Grotesk',sans-serif; font-weight:600;
+    border-radius:12px; border:1px solid var(--line); background:var(--wood); color:var(--ink);
+    cursor:pointer; transition: background .15s, border-color .15s, transform .05s, box-shadow .15s;
+    touch-action:manipulation;
+    display:inline-flex; align-items:center; justify-content:center; gap:7px;
+  }
+  button:active{ transform: translateY(1px); }
+  .icon{ width:16px; height:16px; display:inline-flex; flex-shrink:0; }
+  .icon svg{ width:100%; height:100%; }
+
+  .btn-main{ flex:1 1 44%; min-width:130px; padding:13px 8px; font-size:13px; letter-spacing:.03em; background:linear-gradient(180deg,#302719,var(--wood)); }
+  .btn-main:hover{ background: linear-gradient(180deg,#362c1c,var(--wood-hover)); }
+  .btn-main .icon-stop{ display:none; }
+  .btn-main.on{ background:linear-gradient(180deg,var(--pulse),#a53f1f); border-color:var(--pulse); color:#fff; box-shadow: 0 4px 14px -4px rgba(210,84,42,.6); }
+  .btn-main.on .icon-mic{ display:none; }
+  .btn-main.on .icon-stop{ display:inline-flex; }
+
+  .btn-pause{ flex:1 1 44%; min-width:130px; padding:13px 8px; font-size:13px; letter-spacing:.03em; }
+  .btn-pause:hover{ background: var(--wood-hover); }
+  .btn-pause .icon-play{ display:none; }
+  .btn-pause.paused{ background:linear-gradient(180deg,var(--brass-bright),#a3813f); border-color:var(--brass); color:#17140f; }
+  .btn-pause.paused .icon-pause{ display:none; }
+  .btn-pause.paused .icon-play{ display:inline-flex; }
+
+  .btn-tap{ flex:1 1 100%; padding:13px 8px; font-size:13px; letter-spacing:.03em; }
+  .btn-tap:hover{ background: var(--wood-hover); }
+  .btn-tap:active .icon{ transform: scale(1.15); }
+
+  .sub{ display:flex; justify-content:space-between; align-items:center; font-family:'IBM Plex Mono',monospace; font-size:11px; color:var(--ink-dim); padding-top:12px; border-top:1px solid var(--line); flex-wrap:wrap; gap:8px; }
+  .sig-controls{ display:flex; align-items:center; gap:6px; }
+  select{
+    font-family:'IBM Plex Mono',monospace; background:var(--wood); color:var(--ink); border:1px solid var(--line);
+    border-radius:8px; padding:6px 26px 6px 10px; font-size:11px; appearance:none; -webkit-appearance:none;
+    background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23a89b83' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><polyline points='6 9 12 15 18 9'/></svg>");
+    background-repeat:no-repeat; background-position: right 7px center; background-size:13px;
+  }
+  .chip{ font-family:'IBM Plex Mono',monospace; font-size:9.5px; letter-spacing:.1em; padding:6px 10px; border-radius:20px; border:1px solid var(--line); background:transparent; color:var(--ink-dim); }
+  .chip.on{ background: rgba(201,161,90,0.15); border-color:var(--brass-dim); color:var(--brass); }
+  .chip.live{ background: rgba(210,84,42,0.18); border-color:var(--pulse); color:#f0c3ae; animation: dotpulse 1.4s ease-in-out infinite; }
+  .sig-flash{ animation: sigflash .5s ease-out; }
+  @keyframes sigflash{ 0%{ background: rgba(201,161,90,0.35); } 100%{ background: transparent; } }
+
+  .hint{ font-family:'IBM Plex Mono',monospace; font-size:9.5px; color:var(--ink-faint); text-align:center; margin-top:14px; line-height:1.7; letter-spacing:.02em; }
+  .hint b{ color:var(--brass); font-weight:600; }
+
+  .install-banner{
+    display:none; align-items:center; justify-content:space-between; gap:10px;
+    background: linear-gradient(180deg, rgba(201,161,90,.14), rgba(201,161,90,.06)); border:1px solid var(--brass-dim); border-radius:12px;
+    padding:11px 12px; margin: 12px 0 2px; font-family:'IBM Plex Mono',monospace; font-size:10.5px; flex-wrap:wrap;
+  }
+  .install-banner button{ padding:8px 12px; font-size:10.5px; background:var(--brass); color:#17140f; border:none; }
+
+  /* ---- Guía de instalación (siempre disponible) ---- */
+  .install-guide{ margin-top:14px; border:1px solid var(--line); border-radius:12px; background:rgba(255,255,255,.015); overflow:hidden; }
+  .install-guide summary{
+    list-style:none; cursor:pointer; display:flex; align-items:center; gap:9px;
+    padding:12px 14px; font-family:'IBM Plex Mono',monospace; font-size:11px; color:var(--brass); letter-spacing:.03em;
+  }
+  .install-guide summary::-webkit-details-marker{ display:none; }
+  .install-guide summary .chevron{ margin-left:auto; width:14px; height:14px; color:var(--ink-faint); transition: transform .2s; flex-shrink:0; }
+  .install-guide[open] summary .chevron{ transform: rotate(180deg); }
+  .install-guide summary .icon{ color:var(--brass); }
+  .ig-body{ padding: 2px 14px 16px; }
+  .ig-sub{ font-family:'IBM Plex Mono',monospace; font-size:9.5px; letter-spacing:.16em; color:var(--brass-dim); margin: 12px 0 6px; }
+  .ig-body ol{ margin:0; padding-left:18px; }
+  .ig-body li{ font-size:12px; line-height:1.6; color:var(--ink-dim); margin-bottom:3px; }
+  .ig-body li::marker{ color:var(--brass-dim); font-family:'IBM Plex Mono',monospace; font-size:11px; }
+</style>
+</head>
+<body>
+
+<div class="device">
+  <div class="flash" id="flash"></div>
+
+  <div class="topbar">
+    <div class="brand-group">
+      <span class="logo-mark">
+        <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M5 19h14"/>
+          <path d="M12.5 19 16 7"/>
+          <circle cx="16" cy="7" r="1.6" fill="currentColor" stroke="none"/>
+        </svg>
+      </span>
+      <div class="brand-text">
+        <h1>PULSO</h1>
+        <span class="tagline">METRÓNOMO INTELIGENTE</span>
+      </div>
+    </div>
+    <div class="status" id="status"><span class="dot"></span><span id="statusText">REPOSO</span></div>
+  </div>
+
+  <div class="divider"></div>
+
+  <div class="install-banner" id="installBanner">
+    <span>📲 Instala PULSO como app en tu celular</span>
+    <button id="installBtn">Instalar</button>
+  </div>
+
+  <div class="notice" id="micNotice"></div>
+
+  <div class="stage">
+    <div class="arm" id="arm"><div class="weight" id="weight" style="top:26px;"></div></div>
+    <div class="pivot"></div>
+    <div class="pendulum-base"></div>
+  </div>
+
+  <div class="readout">
+    <div class="bpm-num" id="bpmNum">120</div>
+    <div class="bpm-label" id="bpmLabel">MANUAL — GIRA LA RUEDA</div>
+  </div>
+
+  <div class="beats-wrap"><div class="beats" id="beatsRow"></div></div>
+
+  <div class="dial-wrap">
+    <div class="dial" id="dial">
+      <svg viewBox="0 0 176 176">
+        <path class="dial-track" d="M 28 148 A 84 84 0 1 1 148 148"></path>
+        <path class="dial-fill" id="dialFill" d="M 28 148 A 84 84 0 1 1 148 148"></path>
+        <circle class="dial-hit" r="88" cx="88" cy="88"></circle>
+        <circle class="dial-handle" id="dialHandle" r="12" cx="28" cy="148"></circle>
+      </svg>
+      <div class="dial-center"><span class="lbl">ARRASTRA</span></div>
+    </div>
+    <div class="dial-hint">Gira con el dedo para barrer 30–240 BPM al instante</div>
+  </div>
+
+  <div class="controls">
+    <div class="row">
+      <button class="btn-main" id="listenBtn">
+        <span class="icon icon-mic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15a3 3 0 0 0 3-3V6a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3Z"/><path d="M19 11a7 7 0 0 1-14 0"/><line x1="12" y1="18" x2="12" y2="22"/><line x1="9" y1="22" x2="15" y2="22"/></svg></span>
+        <span class="icon icon-stop"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="6" width="12" height="12" rx="2"/></svg></span>
+        <span class="lbl" id="listenLbl">ESCUCHAR</span>
+      </button>
+      <button class="btn-pause" id="pauseBtn">
+        <span class="icon icon-pause"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><line x1="9" y1="5" x2="9" y2="19"/><line x1="15" y1="5" x2="15" y2="19"/></svg></span>
+        <span class="icon icon-play"><svg viewBox="0 0 24 24" fill="currentColor" stroke="none"><path d="M8 5v14l11-7L8 5Z"/></svg></span>
+        <span class="lbl" id="pauseLbl">PAUSA</span>
+      </button>
+    </div>
+    <div class="row">
+      <button class="btn-tap" id="tapBtn">
+        <span class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="2.3" fill="currentColor" stroke="none"/><path d="M12 3v3.2M12 17.8V21M3 12h3.2M17.8 12H21"/><path d="M6.3 6.3l2.2 2.2M15.5 15.5l2.2 2.2M6.3 17.7l2.2-2.2M15.5 8.5l2.2-2.2" opacity=".5"/></svg></span>
+        <span class="lbl">TAP TEMPO</span>
+      </button>
+    </div>
+    <div class="sub">
+      <span>COMPÁS</span>
+      <div class="sig-controls">
+        <select id="timeSig">
+          <option value="2">2/4</option>
+          <option value="3">3/4</option>
+          <option value="4" selected>4/4</option>
+          <option value="6">6/8</option>
+        </select>
+        <button id="autoSigBtn" class="chip on" title="Detectar el compás solo mientras escucha">AUTO</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="hint">Con <b>ESCUCHAR</b> detecta tempo y compás solos.<br>Usa la <b>rueda</b> para buscarlo tú, y <b>PAUSA</b> para silenciar el clic sin perderlo.</div>
+
+  <details class="install-guide">
+    <summary>
+      <span class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v13"/><path d="m7 11 5 5 5-5"/><path d="M5 21h14"/></svg></span>
+      Cómo instalarla en tu celular
+      <svg class="chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+    </summary>
+    <div class="ig-body">
+      <p class="ig-sub">ANDROID · CHROME</p>
+      <ol>
+        <li>Abre el link directo en <b style="color:var(--ink)">Chrome</b> (si lo abriste desde WhatsApp o Instagram, toca ⋮ → "Abrir en Chrome" primero).</li>
+        <li>Toca los <b style="color:var(--ink)">3 puntos</b> arriba a la derecha.</li>
+        <li>Elige <b style="color:var(--ink)">"Instalar app"</b> o <b style="color:var(--ink)">"Agregar a pantalla de inicio"</b>.</li>
+      </ol>
+      <p class="ig-sub">IPHONE · SAFARI</p>
+      <ol>
+        <li>Ábrelo en <b style="color:var(--ink)">Safari</b> (no funciona el instalado desde Chrome en iPhone).</li>
+        <li>Toca el ícono de <b style="color:var(--ink)">compartir</b> (el cuadrado con la flecha hacia arriba).</li>
+        <li>Baja y elige <b style="color:var(--ink)">"Agregar a pantalla de inicio"</b>.</li>
+      </ol>
+    </div>
+  </details>
+</div>
+
+<script>
+(function(){
+  const listenBtn = document.getElementById('listenBtn');
+  const listenLbl = document.getElementById('listenLbl');
+  const pauseBtn = document.getElementById('pauseBtn');
+  const pauseLbl = document.getElementById('pauseLbl');
+  const tapBtn = document.getElementById('tapBtn');
+  const bpmNum = document.getElementById('bpmNum');
+  const bpmLabel = document.getElementById('bpmLabel');
+  const statusEl = document.getElementById('status');
+  const statusText = document.getElementById('statusText');
+  const arm = document.getElementById('arm');
+  const weight = document.getElementById('weight');
+  const flash = document.getElementById('flash');
+  const beatsRow = document.getElementById('beatsRow');
+  const timeSig = document.getElementById('timeSig');
+  const dial = document.getElementById('dial');
+  const dialFill = document.getElementById('dialFill');
+  const dialHandle = document.getElementById('dialHandle');
+  const micNotice = document.getElementById('micNotice');
+
+  const MIN_BPM = 30, MAX_BPM = 240;
+  const ARC_START = 145, ARC_END = 415;
+
+  let audioCtx = null, analyser = null, micStream = null, sourceNode = null, rafId = null;
+  let listening = false, locked = false, paused = false;
+  let bpm = 120, detectedBpm = null, manualMode = true;
+
+  let energyHistory = [];
+  const HISTORY_SIZE = 34;
+  let lastDetectTime = 0, intervalBuffer = [], freqData = null;
+
+  let autoSig = true;
+  let beatEnergies = [];
+  let sigStreak = { n: null, count: 0 };
+  const SIG_CANDIDATES = [2,3,4,6];
+
+  let nextClickTime = 0, beatIndex = 0, schedulerId = null;
+  const LOOKAHEAD = 25.0, SCHEDULE_AHEAD = 0.12;
+
+  function beatsPerMeasure(){ return parseInt(timeSig.value, 10); }
+
+  function buildBeatDots(){
+    beatsRow.innerHTML = '';
+    const n = beatsPerMeasure();
+    for(let i=0;i<n;i++){
+      const d = document.createElement('div');
+      d.className = 'beat-dot' + (i===0 ? ' accent' : '');
+      d.id = 'dot'+i;
+      beatsRow.appendChild(d);
+    }
+  }
+  buildBeatDots();
+
+  const autoSigBtn = document.getElementById('autoSigBtn');
+  function setAutoSig(on){
+    autoSig = on;
+    autoSigBtn.classList.toggle('on', on);
+    autoSigBtn.classList.remove('live');
+    sigStreak = { n: null, count: 0 };
+  }
+  autoSigBtn.addEventListener('click', ()=> setAutoSig(!autoSig));
+
+  timeSig.addEventListener('change', ()=>{
+    buildBeatDots();
+    beatIndex = 0;
+    setAutoSig(false);
+  });
+
+  function applyAutoSignature(n){
+    timeSig.value = String(n);
+    buildBeatDots();
+    beatIndex = 0;
+    const sub = document.querySelector('.sub');
+    sub.classList.remove('sig-flash');
+    void sub.offsetWidth;
+    sub.classList.add('sig-flash');
+  }
+
+  function detectTimeSignature(){
+    let best = null, bestScore = -1;
+    for(const n of SIG_CANDIDATES){
+      if(beatEnergies.length < n*3) continue;
+      const groups = Array.from({length:n}, ()=>[]);
+      beatEnergies.forEach((e,i)=> groups[i%n].push(e));
+      const means = groups.map(g => g.reduce((a,b)=>a+b,0)/g.length);
+      const maxM = Math.max(...means), minM = Math.min(...means);
+      const contrast = maxM > 0 ? (maxM-minM)/maxM : 0;
+      if(contrast > bestScore){ bestScore = contrast; best = n; }
+    }
+    if(best == null) return;
+    autoSigBtn.classList.add('live');
+
+    const CONF_THRESHOLD = 0.16;
+    if(bestScore < CONF_THRESHOLD) return;
+
+    if(sigStreak.n === best){ sigStreak.count++; } else { sigStreak = { n: best, count: 1 }; }
+    if(sigStreak.count >= 3 && String(best) !== timeSig.value){
+      applyAutoSignature(best);
+      sigStreak.count = 0;
+    }
+  }
+
+  function showNotice(msg){
+    micNotice.textContent = msg;
+    micNotice.classList.add('show');
+  }
+  function hideNotice(){ micNotice.classList.remove('show'); }
+
+  function setStatus(mode){
+    statusEl.classList.remove('listening','locked');
+    if(mode==='listening'){ statusEl.classList.add('listening'); statusText.textContent='ESCUCHANDO…'; }
+    else if(mode==='locked'){ statusEl.classList.add('locked'); statusText.textContent='SINCRONIZADO'; }
+    else if(mode==='paused'){ statusText.textContent='EN PAUSA'; }
+    else { statusText.textContent='REPOSO'; }
+  }
+
+  function updateReadout(){
+    bpmNum.textContent = Math.round(bpm);
+    bpmLabel.textContent = manualMode ? 'MANUAL — GIRA LA RUEDA' : 'DETECTADO EN VIVO';
+  }
+
+  const styleSheet = document.createElement('style');
+  styleSheet.textContent = `@keyframes swing{0%{transform:translateX(-50%) rotate(-24deg);}50%{transform:translateX(-50%) rotate(24deg);}100%{transform:translateX(-50%) rotate(-24deg);}}`;
+  document.head.appendChild(styleSheet);
+
+  function updatePendulumSpeed(){
+    const periodSec = (60/bpm) * 2;
+    arm.style.animation = 'none';
+    void arm.offsetWidth;
+    arm.style.animation = `swing ${periodSec}s ease-in-out infinite`;
+    arm.style.animationPlayState = paused ? 'paused' : 'running';
+  }
+  function updateWeightPosition(){
+    const clamped = Math.max(40, Math.min(220, bpm));
+    const t = (clamped-40)/(220-40);
+    weight.style.top = (100 - t*82)+'px';
+  }
+
+  function bpmToAngle(b){
+    const t = (b-MIN_BPM)/(MAX_BPM-MIN_BPM);
+    return ARC_START + t*(ARC_END-ARC_START);
+  }
+  function polar(cx,cy,r,angleDeg){
+    const a = (angleDeg-90) * Math.PI/180;
+    return { x: cx + r*Math.cos(a), y: cy + r*Math.sin(a) };
+  }
+  function updateDialVisual(){
+    const cx=88, cy=88, r=84;
+    const ang = bpmToAngle(bpm);
+    const p = polar(cx,cy,r,ang);
+    dialHandle.setAttribute('cx', p.x.toFixed(2));
+    dialHandle.setAttribute('cy', p.y.toFixed(2));
+    const large = (ang-ARC_START) > 180 ? 1 : 0;
+    const start = polar(cx,cy,r,ARC_START);
+    dialFill.setAttribute('d', `M ${start.x} ${start.y} A ${r} ${r} 0 ${large} 1 ${p.x} ${p.y}`);
+    dialFill.classList.toggle('live', !manualMode);
+  }
+
+  function setBpm(newBpm, fromDetection){
+    bpm = Math.max(MIN_BPM, Math.min(MAX_BPM, newBpm));
+    manualMode = !fromDetection;
+    updateReadout();
+    updatePendulumSpeed();
+    updateWeightPosition();
+    updateDialVisual();
+  }
+
+  // ---- Rueda: arrastre para barrer el tempo rápido ----
+  let dragging = false;
+  function angleFromEvent(clientX, clientY){
+    const rect = dial.getBoundingClientRect();
+    const cx = rect.left + rect.width/2, cy = rect.top + rect.height/2;
+    const dx = clientX-cx, dy = clientY-cy;
+    let ang = Math.atan2(dy,dx)*180/Math.PI + 90;
+    if(ang < 0) ang += 360;
+    let a2 = ang;
+    if(a2 < ARC_START-10) a2 += 360;
+    a2 = Math.max(ARC_START, Math.min(ARC_END, a2));
+    return a2;
+  }
+  function setFromAngle(ang){
+    const t = (ang-ARC_START)/(ARC_END-ARC_START);
+    const b = Math.round(MIN_BPM + t*(MAX_BPM-MIN_BPM));
+    setBpm(b, false);
+    ensureAudioReady();
+    if(!schedulerId && !paused) startScheduler();
+  }
+  function pointerDown(e){
+    dragging = true;
+    try{ dial.setPointerCapture && e.pointerId!=null && dial.setPointerCapture(e.pointerId); }catch(err){}
+    move(e);
+  }
+  function move(e){
+    if(!dragging) return;
+    const pt = e.touches ? e.touches[0] : e;
+    setFromAngle(angleFromEvent(pt.clientX, pt.clientY));
+    if(e.cancelable) e.preventDefault();
+  }
+  function up(){ dragging = false; }
+  dial.addEventListener('pointerdown', pointerDown);
+  dial.addEventListener('pointermove', move);
+  window.addEventListener('pointerup', up);
+  dial.addEventListener('touchstart', pointerDown, {passive:false});
+  dial.addEventListener('touchmove', move, {passive:false});
+  window.addEventListener('touchend', up);
+
+  // ---------- AUDIO ----------
+  let clickCtx = null;
+  function ensureClickCtx(){
+    if(!clickCtx) clickCtx = new (window.AudioContext||window.webkitAudioContext)();
+    if(clickCtx.state === 'suspended') clickCtx.resume();
+    return clickCtx;
+  }
+  function ensureAudioReady(){
+    const ctx = audioCtx || clickCtx;
+    if(ctx && ctx.state === 'suspended') ctx.resume();
+  }
+
+  // ---------- MIC + DETECCIÓN DE GOLPES ----------
+  async function startListening(){
+    hideNotice();
+    if(!window.isSecureContext){
+      showNotice('⚠ El micrófono solo funciona si esta página se abre por HTTPS (o instalada como app). Si la abriste como archivo local, súbela a un hosting o instálala primero.');
+      return;
+    }
+    if(!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){
+      showNotice('⚠ Este navegador no permite acceso al micrófono aquí. Prueba con Chrome actualizado.');
+      return;
+    }
+    try{
+      micStream = await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false, noiseSuppression:false, autoGainControl:false}});
+    }catch(err){
+      showNotice('⚠ No pude acceder al micrófono. Revisa que le hayas dado permiso a esta página en Ajustes del navegador.');
+      return;
+    }
+    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    if(audioCtx.state === 'suspended') await audioCtx.resume();
+    sourceNode = audioCtx.createMediaStreamSource(micStream);
+    analyser = audioCtx.createAnalyser();
+    analyser.fftSize = 1024;
+    analyser.smoothingTimeConstant = 0.2;
+    sourceNode.connect(analyser);
+    freqData = new Uint8Array(analyser.frequencyBinCount);
+
+    listening = true; locked = false; paused = false;
+    energyHistory = []; intervalBuffer = []; detectedBpm = null; lastDetectTime = 0;
+    beatEnergies = []; sigStreak = { n: null, count: 0 };
+    listenLbl.textContent = 'DETENER';
+    listenBtn.classList.add('on');
+    pauseLbl.textContent = 'PAUSA';
+    pauseBtn.classList.remove('paused');
+    setStatus('listening');
+    startScheduler();
+    analyzeLoop();
+  }
+  function stopListening(){
+    listening = false; locked = false; paused = false;
+    if(rafId) cancelAnimationFrame(rafId);
+    if(micStream) micStream.getTracks().forEach(t=>t.stop());
+    if(audioCtx){ audioCtx.close(); audioCtx = null; }
+    listenLbl.textContent = 'ESCUCHAR';
+    listenBtn.classList.remove('on');
+    pauseLbl.textContent = 'PAUSA';
+    pauseBtn.classList.remove('paused');
+    setStatus('idle');
+    stopScheduler();
+  }
+  listenBtn.addEventListener('click', ()=>{
+    ensureAudioReady();
+    listening ? stopListening() : startListening();
+  });
+
+  // ---------- PAUSA ----------
+  pauseBtn.addEventListener('click', ()=>{
+    ensureAudioReady();
+    paused = !paused;
+    if(paused){
+      stopScheduler();
+      arm.style.animationPlayState = 'paused';
+      pauseLbl.textContent = 'SEGUIR';
+      pauseBtn.classList.add('paused');
+      setStatus('paused');
+    } else {
+      arm.style.animationPlayState = 'running';
+      pauseLbl.textContent = 'PAUSA';
+      pauseBtn.classList.remove('paused');
+      startScheduler();
+      setStatus(listening ? (locked ? 'locked' : 'listening') : 'idle');
+    }
+  });
+
+  function bassRange(){
+    const sr = audioCtx.sampleRate, binHz = sr/analyser.fftSize;
+    return [Math.max(1, Math.floor(50/binHz)), Math.min(freqData.length-1, Math.ceil(180/binHz))];
+  }
+
+  function analyzeLoop(){
+    if(!listening) return;
+    rafId = requestAnimationFrame(analyzeLoop);
+    analyser.getByteFrequencyData(freqData);
+    const [lo,hi] = bassRange();
+    let energy = 0;
+    for(let i=lo;i<=hi;i++) energy += freqData[i]*freqData[i];
+    energyHistory.push(energy);
+    if(energyHistory.length > HISTORY_SIZE) energyHistory.shift();
+    if(energyHistory.length < 8) return;
+
+    const avg = energyHistory.reduce((a,b)=>a+b,0)/energyHistory.length;
+    const variance = energyHistory.reduce((a,b)=>a+(b-avg)*(b-avg),0)/energyHistory.length;
+    const C = Math.max(1.12, Math.min(1.65, (-0.0000025*variance)+1.5));
+    const threshold = C*avg;
+    const now = performance.now();
+    if(energy > threshold && energy > 400 && (now-lastDetectTime) > 230){
+      lastDetectTime = now;
+      registerDetectedBeat(now, energy);
+      flashOnce();
+    }
+  }
+
+  function registerDetectedBeat(t, energy){
+    intervalBuffer.push(t);
+    if(intervalBuffer.length > 8) intervalBuffer.shift();
+
+    beatEnergies.push(energy);
+    if(beatEnergies.length > 32) beatEnergies.shift();
+
+    if(intervalBuffer.length < 3) return;
+    const intervals = [];
+    for(let i=1;i<intervalBuffer.length;i++) intervals.push(intervalBuffer[i]-intervalBuffer[i-1]);
+    const sorted = [...intervals].sort((a,b)=>a-b);
+    let median = sorted[Math.floor(sorted.length/2)];
+    let liveBpm = 60000/median;
+    while(liveBpm < 70) liveBpm *= 2;
+    while(liveBpm > 190) liveBpm /= 2;
+    detectedBpm = detectedBpm==null ? liveBpm : detectedBpm*0.7 + liveBpm*0.3;
+    const consistent = sorted[sorted.length-1]-sorted[0] < median*0.4;
+    if(intervalBuffer.length >= 4 && consistent){
+      if(!locked){ locked = true; if(!paused) setStatus('locked'); }
+      setBpm(detectedBpm, true);
+      if(autoSig) detectTimeSignature();
+    } else if(!paused){
+      setStatus('listening');
+    }
+  }
+
+  function flashOnce(){
+    flash.classList.remove('on'); void flash.offsetWidth; flash.classList.add('on');
+    setTimeout(()=>flash.classList.remove('on'), 90);
+  }
+
+  // ---------- TAP TEMPO ----------
+  let tapTimes = [];
+  tapBtn.addEventListener('click', ()=>{
+    ensureAudioReady();
+    const t = performance.now();
+    tapTimes.push(t);
+    if(tapTimes.length > 6) tapTimes.shift();
+    if(tapTimes.length >= 2){
+      const intervals = [];
+      for(let i=1;i<tapTimes.length;i++) intervals.push(tapTimes[i]-tapTimes[i-1]);
+      const avgInt = intervals.reduce((a,b)=>a+b,0)/intervals.length;
+      setBpm(Math.max(30, Math.min(240, 60000/avgInt)), false);
+      if(!schedulerId && !paused) startScheduler();
+    }
+    flashOnce();
+  });
+  setInterval(()=>{ if(tapTimes.length && performance.now()-tapTimes[tapTimes.length-1] > 2000) tapTimes = []; }, 1000);
+
+  // ---------- CLICK + SCHEDULER ----------
+  function playClick(time, accent){
+    const ctx = audioCtx || ensureClickCtx();
+    const osc = ctx.createOscillator(), gain = ctx.createGain();
+    osc.type = 'square';
+    osc.frequency.value = accent ? 1500 : 1000;
+    gain.gain.setValueAtTime(0.0001, time);
+    gain.gain.exponentialRampToValueAtTime(accent?0.28:0.16, time+0.002);
+    gain.gain.exponentialRampToValueAtTime(0.0001, time+0.05);
+    osc.connect(gain).connect(ctx.destination);
+    osc.start(time); osc.stop(time+0.06);
+  }
+  function scheduleTick(){
+    if(paused) return;
+    const ctx = audioCtx || clickCtx;
+    if(!ctx) return;
+    while(nextClickTime < ctx.currentTime + SCHEDULE_AHEAD){
+      const n = beatsPerMeasure();
+      const accent = (beatIndex % n === 0);
+      playClick(nextClickTime, accent);
+      lightDot(beatIndex % n, ctx.currentTime, nextClickTime);
+      nextClickTime += 60/bpm;
+      beatIndex++;
+    }
+  }
+  function lightDot(idx, now, when){
+    const delayMs = Math.max(0, (when-now)*1000);
+    setTimeout(()=>{
+      if(paused) return;
+      document.querySelectorAll('.beat-dot').forEach(d=>d.classList.remove('active'));
+      const dot = document.getElementById('dot'+idx);
+      if(dot) dot.classList.add('active');
+    }, Math.max(0, delayMs-90));
+  }
+  function startScheduler(){
+    const ctx = audioCtx || ensureClickCtx();
+    if(ctx.state === 'suspended') ctx.resume();
+    nextClickTime = ctx.currentTime + 0.1;
+    beatIndex = 0;
+    if(schedulerId) clearInterval(schedulerId);
+    schedulerId = setInterval(scheduleTick, LOOKAHEAD);
+  }
+  function stopScheduler(){
+    if(schedulerId){ clearInterval(schedulerId); schedulerId = null; }
+    document.querySelectorAll('.beat-dot').forEach(d=>d.classList.remove('active'));
+  }
+
+  updatePendulumSpeed();
+  updateWeightPosition();
+  updateDialVisual();
+
+  // ---------- PWA: instalar como app ----------
+  if('serviceWorker' in navigator && window.isSecureContext){
+    window.addEventListener('load', ()=>{
+      navigator.serviceWorker.register('service-worker.js').catch(()=>{});
+    });
+  }
+  let deferredPrompt = null;
+  const banner = document.getElementById('installBanner');
+  const installBtn = document.getElementById('installBtn');
+  window.addEventListener('beforeinstallprompt', (e)=>{
+    e.preventDefault();
+    deferredPrompt = e;
+    banner.style.display = 'flex';
+  });
+  installBtn.addEventListener('click', async ()=>{
+    if(!deferredPrompt) return;
+    deferredPrompt.prompt();
+    await deferredPrompt.userChoice;
+    deferredPrompt = null;
+    banner.style.display = 'none';
+  });
+  window.addEventListener('appinstalled', ()=>{ banner.style.display = 'none'; });
+
+  if(!window.isSecureContext){
+    showNotice('ℹ Estás abriendo el archivo directo — el botón ESCUCHAR (micrófono) no va a funcionar así. La rueda, el TAP TEMPO y la PAUSA sí funcionan normal. Para el micrófono y para poder instalarla, sube esta app a un hosting con HTTPS (mira "Cómo instalarla" más abajo).');
+  }
+})();
+</script>
+</body>
+</html>
