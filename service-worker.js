@@ -1,4 +1,4 @@
-const CACHE_VERSION = 'pulso-v2';
+const CACHE_VERSION = 'pulso-v3';
 const APP_SHELL = [
   './',
   './index.html',
